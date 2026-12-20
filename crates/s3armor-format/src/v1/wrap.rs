@@ -1,13 +1,15 @@
 //! DEK wrap/unwrap and key ids for v1. See docs/ARCHITECTURE.md "Keys and wrap".
 
 use crate::{Error, Result};
-use aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
+use aead::{Aead, KeyInit, Nonce, Payload};
 use aes_gcm::Aes256Gcm;
+use getrandom::SysRng;
 use hkdf::Hkdf;
+use rand_core::{Rng, UnwrapErr};
 use rsa::{
     pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePublicKey, LineEnding},
     traits::PublicKeyParts,
-    Oaep, RsaPrivateKey, RsaPublicKey,
+    Oaep, PrivateKey, PublicKey,
 };
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -64,7 +66,8 @@ impl MasterKey {
         let mut kek = self.kek();
         let cipher = Aes256Gcm::new((&kek).into());
         kek.zeroize();
-        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let mut nonce = Nonce::<Aes256Gcm>::default();
+        UnwrapErr(SysRng).fill_bytes(&mut nonce);
         let aad = wrap_aad(&self.key_id(), binding);
         let ct = cipher
             .encrypt(
@@ -95,7 +98,7 @@ impl MasterKey {
         let aad = wrap_aad(&self.key_id(), binding);
         let pt = cipher
             .decrypt(
-                aes_gcm::Nonce::from_slice(nonce),
+                nonce.try_into().map_err(|_| Error::UnwrapFailed)?,
                 Payload { msg: ct, aad: &aad },
             )
             .map_err(|_| Error::UnwrapFailed)?;
@@ -133,20 +136,20 @@ fn wrap_aad(kid: &str, binding: &[u8]) -> Vec<u8> {
 /// at rest. See docs/ARCHITECTURE.md "Keys and wrap".
 #[derive(Clone)]
 pub struct RsaKek {
-    private: Option<RsaPrivateKey>,
-    public: RsaPublicKey,
+    private: Option<PrivateKey>,
+    public: PublicKey,
 }
 
 impl RsaKek {
-    pub fn from_private(key: RsaPrivateKey) -> Self {
-        let public = RsaPublicKey::from(&key);
+    pub fn from_private(key: PrivateKey) -> Self {
+        let public = PublicKey::from(&key);
         Self {
             private: Some(key),
             public,
         }
     }
 
-    pub const fn from_public(key: RsaPublicKey) -> Self {
+    pub const fn from_public(key: PublicKey) -> Self {
         Self {
             private: None,
             public: key,
@@ -160,22 +163,21 @@ impl RsaKek {
     /// the 2 KB user-metadata limit).
     #[cfg(any(test, feature = "test-util"))]
     pub fn generate(bits: usize) -> Result<Self> {
-        let private = RsaPrivateKey::new(&mut OsRng, bits).map_err(|_| Error::UnwrapFailed)?;
+        let private = PrivateKey::new(&mut SysRng, bits).map_err(|_| Error::UnwrapFailed)?;
         Ok(Self::from_private(private))
     }
 
     /// Parses a read/full node's private key: PKCS#8 PEM, the
     /// format `openssl genpkey` writes.
     pub fn from_private_pem(pem: &str) -> Result<Self> {
-        let private = RsaPrivateKey::from_pkcs8_pem(pem.trim()).map_err(|_| Error::UnwrapFailed)?;
+        let private = PrivateKey::from_pkcs8_pem(pem.trim()).map_err(|_| Error::UnwrapFailed)?;
         Ok(Self::from_private(private))
     }
 
     /// Parses a write-only node's public key: SPKI PEM
     /// (`-----BEGIN PUBLIC KEY-----`).
     pub fn from_public_pem(pem: &str) -> Result<Self> {
-        let public =
-            RsaPublicKey::from_public_key_pem(pem.trim()).map_err(|_| Error::UnwrapFailed)?;
+        let public = PublicKey::from_public_key_pem(pem.trim()).map_err(|_| Error::UnwrapFailed)?;
         Ok(Self::from_public(public))
     }
 
@@ -225,7 +227,7 @@ impl RsaKek {
     /// the AES path gets from its AAD.
     pub fn wrap(&self, dek: &[u8; 32], binding: &[u8]) -> Result<Vec<u8>> {
         self.public
-            .encrypt(&mut OsRng, oaep(binding), dek)
+            .encrypt(&mut SysRng, oaep(binding), dek)
             .map_err(|_| Error::UnwrapFailed)
     }
 
@@ -238,12 +240,12 @@ impl RsaKek {
     }
 }
 
-fn oaep(binding: &[u8]) -> Oaep {
+fn oaep(binding: &[u8]) -> Oaep<Sha256> {
     if binding.is_empty() {
-        Oaep::new::<Sha256>()
+        Oaep::new()
     } else {
         let label = hex::encode(Sha256::digest(binding));
-        Oaep::new_with_label::<Sha256, _>(label)
+        Oaep::new_with_label(label.into_bytes())
     }
 }
 

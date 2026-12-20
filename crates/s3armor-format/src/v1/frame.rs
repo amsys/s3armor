@@ -1,10 +1,11 @@
 //! v1 chunk framing, size math, and range mapping. See docs/ARCHITECTURE.md "Data: chunked AEAD".
 
 use crate::{Error, Result};
-use aead::{Aead, KeyInit, Payload};
+use aead::{Aead, KeyInit, Nonce, Payload};
 use aes_gcm::Aes256Gcm;
 use chacha20poly1305::XChaCha20Poly1305;
-use rand_core::{OsRng, RngCore};
+use getrandom::SysRng;
+use rand_core::{Rng, UnwrapErr};
 
 /// AEAD tag length, both algorithms.
 pub const TAG_LEN: usize = 16;
@@ -67,25 +68,30 @@ pub fn seal_frame(
     plaintext: &[u8],
 ) -> Vec<u8> {
     let aad = frame_aad(alg, part_number, chunk_index, last);
-    let mut nonce = vec![0u8; alg.nonce_len()];
-    OsRng.fill_bytes(&mut nonce);
     let payload = Payload {
         msg: plaintext,
         aad: &aad,
     };
-    #[expect(
-        clippy::expect_used,
-        reason = "AEAD encrypt cannot fail for a valid key and nonce, only for an over-length plaintext far beyond S3's own object size limit"
-    )]
-    let ct = match alg {
-        Alg::Aes256Gcm => Aes256Gcm::new(key.into())
-            .encrypt(aes_gcm::Nonce::from_slice(&nonce), payload)
-            .expect("AEAD encrypt cannot fail for a valid key and nonce"),
-        Alg::XChaCha20Poly1305 => XChaCha20Poly1305::new(key.into())
-            .encrypt(chacha20poly1305::XNonce::from_slice(&nonce), payload)
-            .expect("AEAD encrypt cannot fail for a valid key and nonce"),
-    };
-    let mut frame = nonce;
+    match alg {
+        Alg::Aes256Gcm => seal_with(&Aes256Gcm::new(key.into()), payload),
+        Alg::XChaCha20Poly1305 => seal_with(&XChaCha20Poly1305::new(key.into()), payload),
+    }
+}
+
+/// Seal one payload with a fresh nonce from the operating system RNG.
+/// The nonce type of `A` sets the nonce length: 12 bytes for AES-256-GCM
+/// and 24 bytes for XChaCha20-Poly1305, the same as [`Alg::nonce_len`].
+#[expect(
+    clippy::expect_used,
+    reason = "AEAD encrypt cannot fail for a valid key and nonce, only for an over-length plaintext far beyond S3's own object size limit"
+)]
+fn seal_with<A: Aead>(cipher: &A, payload: Payload<'_, '_>) -> Vec<u8> {
+    let mut nonce = Nonce::<A>::default();
+    UnwrapErr(SysRng).fill_bytes(&mut nonce);
+    let ct = cipher
+        .encrypt(&nonce, payload)
+        .expect("AEAD encrypt cannot fail for a valid key and nonce");
+    let mut frame = nonce.to_vec();
     frame.extend_from_slice(&ct);
     frame
 }
@@ -112,10 +118,10 @@ pub fn open_frame(
     let payload = Payload { msg: ct, aad: &aad };
     let pt = match alg {
         Alg::Aes256Gcm => Aes256Gcm::new(key.into())
-            .decrypt(aes_gcm::Nonce::from_slice(nonce), payload)
+            .decrypt(nonce.try_into().map_err(|_| Error::AuthFailed)?, payload)
             .map_err(|_| Error::AuthFailed)?,
         Alg::XChaCha20Poly1305 => XChaCha20Poly1305::new(key.into())
-            .decrypt(chacha20poly1305::XNonce::from_slice(nonce), payload)
+            .decrypt(nonce.try_into().map_err(|_| Error::AuthFailed)?, payload)
             .map_err(|_| Error::AuthFailed)?,
     };
     Ok(pt)
