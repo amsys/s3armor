@@ -4,15 +4,6 @@ all-features = true
 [advisories]
 yanked = "deny"
 ignore = [
-    # RUSTSEC-2023-0071: RSA-OAEP decrypt in the `rsa` crate is not
-    # constant-time (the "Marvin Attack"). No patched release exists. RSA
-    # unwrap is used for the v1 write-only cluster's read/full nodes
-    # (docs/ARCHITECTURE.md "Keys and wrap") — a deliberate, already-made
-    # product decision, not something this workspace can route around.
-    # Upgrade path: swap to a constant-time OAEP implementation, or drop
-    # RSA support, if this crate's fix never lands.
-    "RUSTSEC-2023-0071",
-
     # The optional, off-by-default `pprof` feature (flamegraph
     # profiling, never in the release image) pulls `inferno` -> an old
     # `quick-xml 0.26.0`, flagged by the same two advisories already

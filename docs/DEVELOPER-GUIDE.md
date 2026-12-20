@@ -305,12 +305,6 @@ the check. Anyone building the `-debug` profiling image should review the
 
 **Ignored advisories**, each with a stated reason in `deny.toml`:
 
-- `RUSTSEC-2023-0071` — the `rsa` crate's RSA-OAEP decrypt is not
-  constant-time (the "Marvin Attack"), and no patched release exists. RSA
-  unwrap is a deliberate, already-made product decision (the v1 write-only
-  key path), not something a code change can route around. Upgrade path: a
-  constant-time OAEP implementation, or dropping RSA support, if the fix
-  never lands upstream.
 - `RUSTSEC-2026-0098`, `-0099`, `-0104` — certificate name-constraint and
   CRL parsing bugs in an old `rustls-webpki`, pulled in transitively by an
   outdated internal HTTP client inside `aws-config` (a dev-only
