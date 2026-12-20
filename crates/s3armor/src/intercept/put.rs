@@ -3,8 +3,9 @@
 //! "Keys and wrap" and "Object metadata v1".
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use getrandom::SysRng;
 use http::Response;
-use rand_core::{OsRng, RngCore};
+use rand_core::{Rng, UnwrapErr};
 
 use s3armor_format::v1::{ciphertext_len, seal_emd5, ObjectMeta};
 
@@ -45,7 +46,7 @@ pub async fn handle(
     let chunk_size = state.config.chunk_size as usize;
 
     let mut dek = [0u8; 32];
-    OsRng.fill_bytes(&mut dek);
+    UnwrapErr(SysRng).fill_bytes(&mut dek);
     let binding = write_binding(state, raw_path)?;
     let (kek, kid, wrapped_dek) = state.config.keyring.wrap_active(&dek, &binding)?;
 

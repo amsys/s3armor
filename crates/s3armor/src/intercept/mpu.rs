@@ -33,11 +33,12 @@
 use std::fmt::Write as _;
 
 use bytes::Bytes;
+use getrandom::SysRng;
 use http::Response;
 use http_body_util::{BodyExt, Limited};
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use rand_core::{OsRng, RngCore};
+use rand_core::{Rng, UnwrapErr};
 
 use s3armor_format::v1::{ciphertext_len, encrypt_all, Alg, Footer, ObjectMeta};
 
@@ -113,7 +114,7 @@ pub async fn handle_create(
     let chunk_size = state.config.chunk_size;
 
     let mut dek = [0u8; 32];
-    OsRng.fill_bytes(&mut dek);
+    UnwrapErr(SysRng).fill_bytes(&mut dek);
     let binding = write_binding(state, raw_path)?;
     let (kek, kid, wrapped_dek) = state.config.keyring.wrap_active(&dek, &binding)?;
 

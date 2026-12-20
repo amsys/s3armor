@@ -17,7 +17,7 @@
 //! the double mistake this module avoids: canonicalize from the raw
 //! request target, and use RFC 3986 path encoding, never form encoding.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{percent_decode_str, percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use sha2::{Digest, Sha256};
 
