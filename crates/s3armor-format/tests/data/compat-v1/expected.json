@@ -1,0 +1,17 @@
+{
+  "master_key_id": "1dcf1d819c881115",
+  "rsa_key_id": "e8c1d6e19ba4a017",
+  "footer_parts": [
+    [
+      1,
+      1000
+    ],
+    [
+      2,
+      1500
+    ]
+  ],
+  "footer_total_pt": 2500,
+  "footer_md5_hex": "bac1c8cfd6dde4ebf2f900070e151c23",
+  "emd5_hex": "d9e0e7eef5fc030a11181f262d343b42"
+}

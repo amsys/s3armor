@@ -28,10 +28,12 @@ repos:
         args: [--fix=lf]
       - id: detect-private-key
         # False positives, not real keys: test-key.pem is a test-only
-        # Ed25519 key (scripts/tls-check.sh's TLS listener check); the
+        # Ed25519 key (scripts/tls-check.sh's TLS listener check);
+        # rsa-private.pem is a test-only RSA key for the format v1
+        # fixtures (crates/s3armor-format/tests/compat_v1.rs); the
         # other two only mention the PEM header string in a doc comment or
         # a `grep` pattern, never an actual key.
-        exclude: '^crates/s3armor/testdata/tls/test-key\.pem$|^crates/s3armor-format/src/v1/wrap\.rs$|^scripts/tooling-check\.sh$'
+        exclude: '^crates/s3armor/testdata/tls/test-key\.pem$|^crates/s3armor-format/tests/data/compat-v1/rsa-private\.pem$|^crates/s3armor-format/src/v1/wrap\.rs$|^scripts/tooling-check\.sh$'
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
 

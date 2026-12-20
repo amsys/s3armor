@@ -8,6 +8,8 @@ description = "Test-only fixtures with no real secret value"
 paths = [
   # Ed25519 test key for scripts/tls-check.sh's TLS listener check.
   '''^crates/s3armor/testdata/tls/test-key\.pem$''',
+  # RSA test key for the format v1 fixtures (crates/s3armor-format/tests/compat_v1.rs).
+  '''^crates/s3armor-format/tests/data/compat-v1/rsa-private\.pem$''',
   # Upstream AWS SigV4 test suite: public AKIDEXAMPLE credentials, no real secret value.
   '''^crates/s3armor/testdata/aws-sig-v4-test-suite/''',
 ]
